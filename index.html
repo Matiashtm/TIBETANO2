@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sintetizador WAV con Articulaciones y Vibrato</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/nexusui@2.0.10/dist/NexusUI.min.js"></script>
+  <style>
+    :root{
+      --panel:#111; --text:#eee; --accent:#6B0505; --border:#555; --raised1:#444; --raised2:#222;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; padding:20px; background:#000; color:var(--text); font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;
+      display:flex; justify-content:center;
+    }
+    .app{
+      width:95vw; max-width:1200px; min-height:80vh; background:#050404; border:10px outset grey; border-radius:20px;
+      background-image:url('BACKGROUND1.png'); background-position:top center; background-repeat:no-repeat; background-size:contain;
+      display:grid; grid-template-columns:280px 1fr; grid-template-rows:auto auto 1fr auto; gap:16px; padding:16px; position:relative;
+    }
+    /* Toggle columna izquierda */
+    .sidebar-toggle{
+      position:absolute; top:10px; left:10px; z-index:5;
+      background:linear-gradient(to bottom,#555,#333); border:1px solid #666; color:#eee; padding:8px 12px; border-radius:8px; cursor:pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 4px 6px rgba(0,0,0,.5);
+    }
+    .sidebar-toggle:hover{ transform:translateY(1px) }
+
+    /* Columna izquierda (instrumentos) */
+  /* Columna izquierda (instrumentos) */
+.sidebar {
+  width: 150%;
+  grid-row: 1 / span 4;
+  grid-column: 1;
+  background: rgba(20,20,20,.85);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;                /* scroll vertical */
+  max-height: calc(80vh - 32px);
+}
+
+/* Cada botón de instrumento */
+.imgSelect {
+  flex-shrink: 0;                  /* 👈 evita que se compriman */
+  width: 100%;
+  height: 110px;                   /* siempre misma altura */
+  border-radius: 12px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  box-shadow: 0 4px 25px rgba(0,0,0,.8);
+  border: 1px solid #333;
+  transition: transform .2s ease, filter .2s ease, box-shadow .2s ease;
+  background-color: #0b0b0b;
+}
+
+.imgSelect:hover {
+  filter: brightness(1.1);
+  transform: scale(1.02);
+}
+
+    /* Selector de presets centrado */
+    .topbar{
+      grid-column:2; display:flex; justify-content:center; align-items:center; padding-top:8px;
+    }
+    .preset-select-container{
+      display:flex; gap:12px; align-items:center; justify-content:center; width:min(560px,80%);
+      background:linear-gradient(to bottom, var(--raised1), var(--raised2));
+      border:1px solid var(--border); border-radius:12px; padding:10px 12px;
+      box-shadow: inset 0 2px 4px rgba(255,255,255,.08), inset 0 -2px 4px rgba(0,0,0,.6), 0 4px 8px rgba(0,0,0,.5);
+    }
+    #presetSelect{
+      flex:1; background:#222; color:#E0722B; border:1px solid #444; padding:10px 14px; border-radius:8px; cursor:pointer;
+    }
+
+    /* Botones articulación centrados */
+    .articulations{
+      grid-column:2; display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top: 20px;
+    }
+    .btn{
+      background:linear-gradient(to bottom,#555,#333); border:1px solid #666; color:#eee; padding:10px 16px; border-radius:10px;
+      cursor:pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 4px 6px rgba(0,0,0,.5);
+      transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+      user-select:none;
+    }
+    .btn:hover{ transform:translateY(2px) }
+    .btn.active{ outline:2px solid var(--accent); box-shadow:0 0 0 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25) }
+
+    /* Knobs centrados */
+    .knobs{
+      grid-column:2; display:flex; justify-content:center; gap:26px; align-items:flex-start; flex-wrap:wrap;
+      padding:8px 0; margin-top:200px;
+    }
+    .control{
+      display:flex; flex-direction:column; align-items:center; gap:6px; min-width:82px;
+    }
+    .label{ font-size:.85rem; opacity:.9 }
+
+    /* Botones octava */
+    .octaves{
+      grid-column:2; display:flex; justify-content:center; gap:12px; padding:8px 0 12px;
+    }
+    .app.glow{ box-shadow: inset 0 0 40px 20px var(--accent); transition:box-shadow .2s }
+    #categoryFilter {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  background: #222;
+  color: #E0722B;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+
+    @media (max-width: 900px){
+      .app{ grid-template-columns:1fr; grid-template-rows:auto auto auto 1fr auto; }
+      .sidebar{ grid-column:1; grid-row:auto; max-height:none; }
+      .topbar,.articulations,.knobs,.octaves{ grid-column:1 }
+      .sidebar-toggle{ position:fixed }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="principalContainer">
+    <button class="sidebar-toggle" id="toggleSidebar">☰</button>
+
+<!-- Columna izquierda con scroll -->
+<aside class="sidebar" id="sidebar">
+
+  <!-- Filtro de categorías -->
+  <select id="categoryFilter">
+    <option value="TODOS">TODOS</option>
+    <option value="PIANOS">PIANOS</option>
+    <option value="FUELLES">FUELLES</option>
+    <option value="CLASIC STRINGS">CLASIC STRINGS</option>
+    <option value="GUITARRA">GUITARRA</option>
+    <option value="BASES">BASES</option>
+    <option value="PERCUSION">PERCUSION</option>
+    <option value="DRUMS">DRUMS</option>
+    <option value="VIENTOS">VIENTOS</option>
+  </select>
+
+  <!-- Tarjetas -->
+  <div class="imgSelect" data-cat="PIANOS" style="background-image:url('BACKGROUNDS/GRAND PIANO.png')" onclick="SeleccionTeclado(1)">PIANOS</div>
+  <div class="imgSelect" data-cat="FUELLES" style="background-image:url('ACORDEONBOTON.png')" onclick="SeleccionTeclado(2)">FUELLES</div>
+  <div class="imgSelect" data-cat="GUITARRA" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(3)">GUITARRAS</div>
+  <div class="imgSelect" data-cat="CLASIC STRINGS" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(4)">STRINGS</div>
+  <div class="imgSelect" data-cat="BASES" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(5)">BASES</div>
+  <div class="imgSelect" data-cat="PERCUSION" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(6)">PERCUSION</div>
+  <div class="imgSelect" data-cat="DRUMS" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(7)">DRUMS</div>
+  <div class="imgSelect" data-cat="PIANOS" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(8)">PIANOS ELECTRICOS</div>
+  <div class="imgSelect" data-cat="VIENTOS" style="background-image:url('URBANBOTON.png')" onclick="SeleccionTeclado(9)">VIENTOS</div>
+</aside>
+
+    <!-- Selector de Presets -->
+    <div class="topbar">
+      <div class="preset-select-container">
+        <select id="presetSelect" onchange="SeleccionPreset()">
+          <option value="">-- ELIGE UN TECLADO --</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Botones de articulación -->
+    <div class="articulations">
+      <button class="btn" id="btnStaccato"   data-art="staccato">STACCATO (1)</button>
+      <button class="btn" id="btnCrescendo"  data-art="crescendo">CRESCENDO (2)</button>
+      <button class="btn" id="btnDecrescendo"data-art="decrescendo">SUSTAIN (3)</button>
+      <button class="btn" id="btnVibrato"    data-art="vibrato">VIBRATO (5)</button>
+    </div>
+
+    <!-- Knobs -->
+    <div class="knobs">
+      <div class="control">
+        <div id="volumeKnob"></div>
+        <div class="label">VOLUMEN</div>
+      </div>
+      <div class="control">
+        <div id="cutoffKnob"></div>
+        <div class="label">CUTOFF</div>
+      </div>
+      <div class="control">
+        <div id="lfoSpeedKnob"></div>
+        <div class="label">VELOCIDAD LFO</div>
+      </div>
+    </div>
+
+    <!-- Botones octava -->
+    <div class="octaves">
+      <button class="btn" id="octaveUp">Octava +</button>
+      <button class="btn" id="octaveDown">Octava -</button>
+    </div>
+  </div>
+
+<script>
+/* ===================== Estado y utilidades ===================== */
+const app = document.getElementById('principalContainer');
+const sidebar = document.getElementById('sidebar');
+document.getElementById('toggleSidebar').addEventListener('click', ()=>{
+  sidebar.style.display = (sidebar.style.display==='none') ? 'flex' : 'none';
+});
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let audioBuffer = null;
+
+const presetsPorTeclado = {
+  //PIANOS
+  1: [,"PIANO ELECTRICO X","VOX","ORGANO","PIANOLA","RODADHES","ORGANO LESLIE","HONKYTONK XP10","ORGANO GOTICO","PIANO CONCERT"],
+ //FUELLES
+  2: ["ACORDEON ELECTRICO","BANDONEON XP10","MUSSETE ITALIANO","ACORDEON ARGENTINO","ACORDEON COLOMBIANO","ACORDEON MEXICANO","BANDONEON","ACORDEON SYNTHE"],
+ //GUITARRAS
+  3: ["AMAZONICA","BACHATA CHORD","BACHATA CHORUS","BACHATA MUTE","DE LUNAS","GTR DELAY","GTR WHA WHA","NECTAR"],
+//CLASSIC STRINGS
+  4: ["VIOLIN","VIOLA","CELLO","CUERDAS TREMOLO","CONTRABAJO"],
+//BASES
+  5: ["PICKED BASS","FINGER BASS"],
+//PERCUSION
+  6: ["XYLOFONO","BELLS"],
+//DRUMS
+  7: [],
+//PIANOS ELECTRICOS
+  8: [,"MONOLEAD N364","BAGPIPE XP10","BIG MINI","BUSY BOY","DISTGT XP10","P5POLY XP10","PIZZICATO","POLYSYNTH D-50","SHAMISEN N364","SITAR XP10","SPLITSYNC N364","SQUARE WAVE N364","SUPER BX3","TENOR SAX","BRASS"],
+//VIENTOS
+  9: [,"BASSOON","CLARINETE","FLAUTA PICCOLO","HARMONICA","HORN INGLES","OBOE","SAXO ALTO","SAXO BARITONO","SAXO SOPRANO","SAXO TENOR","TROMBON","TROMPETA MUTED","TROMPETA","TUBA","SIKU DULCE","SIKU ANDINO","SIKU SYNTHE"]
+ 
+
+};
+
+// Filtro de categorías
+document.getElementById("categoryFilter").addEventListener("change", function() {
+  const category = this.value;
+  document.querySelectorAll(".sidebar .imgSelect").forEach(card => {
+    if (category === "TODOS" || card.dataset.cat === category) {
+      card.style.display = "block";
+    } else {
+      card.style.display = "none";
+    }
+  });
+});
+
+
+async function cargarWav(wavFile){
+  try{
+    if(audioCtx.state==='suspended') await audioCtx.resume();
+    const res = await fetch(wavFile);
+    const buf = await res.arrayBuffer();
+    audioBuffer = await audioCtx.decodeAudioData(buf);
+    console.log("✅ WAV cargado:", wavFile);
+  }catch(err){ console.error("Error cargando WAV:", err); }
+}
+
+function SeleccionTeclado(num){
+  app.style.backgroundImage = `url('BACKGROUNDS/BACKGROUND${num}.png')`;
+  const select = document.getElementById('presetSelect');
+  select.innerHTML = `<option value="">-- ELIGE UN TECLADO --</option>`;
+  (presetsPorTeclado[num]||[]).forEach(p=>{
+    const opt=document.createElement('option');
+    opt.value=p; opt.textContent=p; select.appendChild(opt);
+  });
+}
+function SeleccionPreset(){
+  const v = document.getElementById('presetSelect').value;
+  if(!v) return;
+  cargarWav(`wavs/${v}.wav`);
+}
+
+/* ===================== Knobs ===================== */
+const volumeKnob = new Nexus.Dial('#volumeKnob', {size:[70,70], min:0, max:1, step:0.01, value:0.5});
+const cutoffKnob = new Nexus.Dial('#cutoffKnob', {size:[70,70], min:100, max:10000, step:1, value:5000});
+const lfoSpeedKnob = new Nexus.Dial('#lfoSpeedKnob', {size:[70,70], min:0.1, max:15, step:0.01, value:5});
+
+[volumeKnob,cutoffKnob,lfoSpeedKnob].forEach(k=>{
+  k.colorize("accent","#6B0505"); k.colorize("fill","#222222");
+});
+
+/* ===================== Articulaciones (ADSR por modo) ===================== */
+/*
+  Definición de envolventes por articulación (segundos):
+  attack, decay, sustain(nivel 0-1), release
+*/
+const ENVS = {
+  staccato   : { a:0.1, d:0.6, s:1,  r:0.08 },
+  crescendo  : { a:0.5,  d:0, s:1,  r:0.3 },
+  decrescendo: { a:0.0,  d:1, s:1,  r:1 },
+  normal     : { a:0.1,  d:0.6, s:1,  r:0.08 }
+};
+let currentArticulation = null; // una de: staccato, crescendo, decrescendo, pizzicato, null
+let vibratoOn = false;
+
+function setArticulation(mode){
+  // vibrato es independiente (toggle)
+  if(mode==='vibrato'){ 
+    vibratoOn = !vibratoOn;
+    document.getElementById('btnVibrato').classList.toggle('active', vibratoOn);
+    return;
+  }
+  currentArticulation = (currentArticulation===mode) ? null : mode;
+  // UI
+  ['btnStaccato','btnCrescendo','btnDecrescendo'].forEach(id=>{
+    document.getElementById(id).classList.remove('active');
+  });
+  if(currentArticulation){
+    const map = {staccato:'btnStaccato', crescendo:'btnCrescendo', decrescendo:'btnDecrescendo'};
+    document.getElementById(map[currentArticulation]).classList.add('active');
+  }
+}
+
+/* Bind botones */
+document.getElementById('btnStaccato').onclick   = ()=>setArticulation('staccato');
+document.getElementById('btnCrescendo').onclick  = ()=>setArticulation('crescendo');
+document.getElementById('btnDecrescendo').onclick= ()=>setArticulation('decrescendo');
+document.getElementById('btnVibrato').onclick    = ()=>setArticulation('vibrato');
+
+/* ===================== Teclado/QWERTY y Octavas ===================== */
+let currentOctaveOffset = 0; // en semitonos (múltiplos de 12)
+document.getElementById("octaveUp").addEventListener("click", () => {
+  currentOctaveOffset = Math.min(currentOctaveOffset + 12, 24);
+  console.log("Octava actual +", currentOctaveOffset/12);
+});
+document.getElementById("octaveDown").addEventListener("click", () => {
+  currentOctaveOffset = Math.max(currentOctaveOffset - 12, -24);
+  console.log("Octava actual ", currentOctaveOffset/12);
+});
+
+const keyToSemitone = { a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11 };
+
+const activeNotes = new Map(); // key -> noteData
+
+/* ===================== Lógica de Nota ===================== */
+function getEnv(){
+  return currentArticulation ? ENVS[currentArticulation] : ENVS.normal;
+}
+
+function startNote(semitone, key){
+  if(!audioBuffer) return;
+  if(activeNotes.has(key)) return;
+
+  const source = audioCtx.createBufferSource();
+  source.buffer = audioBuffer;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(parseFloat(cutoffKnob.value), audioCtx.currentTime);
+
+  const gainNode = audioCtx.createGain();
+
+  // Cadena: source -> filter -> gain -> destination
+  source.connect(filter).connect(gainNode).connect(audioCtx.destination);
+
+  // Pitch por semitonos + octava
+  const totalSemitone = semitone + currentOctaveOffset;
+  source.playbackRate.value = Math.pow(2, totalSemitone/12);
+
+  // Envolvente por articulación
+  const now = audioCtx.currentTime;
+  const vol = parseFloat(volumeKnob.value);
+  const {a,d,s,r} = getEnv();
+
+  // baseline del envelope
+  gainNode.gain.cancelScheduledValues(now);
+  gainNode.gain.setValueAtTime(0, now);
+  gainNode.gain.linearRampToValueAtTime(vol, now + a);
+  gainNode.gain.linearRampToValueAtTime(vol * s, now + a + d);
+  gainNode.gain.setValueAtTime(vol * s, now + a + d + 0.02);
+
+  // Vibrato (AM) opcional: LFO suma una oscilación pequeña al AudioParam
+  let lfoOsc=null, lfoGain=null;
+  if(vibratoOn){
+    const depth = vol * 1; // profundidad fija (~12% del volumen actual)
+    lfoOsc = audioCtx.createOscillator();
+    lfoGain = audioCtx.createGain();
+    lfoGain.gain.setValueAtTime(depth, now);
+    lfoOsc.frequency.setValueAtTime(parseFloat(lfoSpeedKnob.value), now); // velocidad desde knob
+    // lfo -> lfoGain -> (AudioParam) gainNode.gain
+    lfoOsc.connect(lfoGain).connect(gainNode.gain);
+    lfoOsc.start(now);
+  }
+
+  source.start(now);
+
+  activeNotes.set(key, {source, gainNode, filter, lfoOsc, lfoGain, release:r});
+  app.classList.add('glow');
+}
+
+function stopNote(key){
+  if(!activeNotes.has(key)) return;
+  const n = activeNotes.get(key);
+  activeNotes.delete(key);
+
+  const now = audioCtx.currentTime;
+  const r = n.release;
+
+  // liberación del envelope
+  n.gainNode.gain.cancelScheduledValues(now);
+  n.gainNode.gain.setValueAtTime(n.gainNode.gain.value, now);
+  n.gainNode.gain.linearRampToValueAtTime(0, now + r);
+  n.source.stop(now + r + 0.03);
+
+  // apagar LFO si existe
+  if(n.lfoOsc){
+    try{ n.lfoOsc.stop(now + r); }catch{}
+    try{ n.lfoOsc.disconnect(); }catch{}
+    try{ n.lfoGain.disconnect(); }catch{}
+  }
+
+  if(activeNotes.size===0){ app.classList.remove('glow'); }
+}
+
+/* ===================== QWERTY ===================== */
+window.addEventListener('keydown', (e)=>{
+  if(e.repeat) return;
+
+  // Atajos articulación
+  if(['1','2','3','4','5'].includes(e.key)){
+    const map = { '1':'staccato','2':'crescendo','3':'decrescendo','5':'vibrato' };
+    setArticulation(map[e.key]);
+    return;
+  }
+
+  const k = e.key.toLowerCase();
+  if(keyToSemitone.hasOwnProperty(k)){
+    if(!audioBuffer) return;
+    startNote(keyToSemitone[k], `q_${k}`);
+  }
+});
+window.addEventListener('keyup', (e)=>{
+  const k = e.key.toLowerCase();
+  if(keyToSemitone.hasOwnProperty(k)){
+    stopNote(`q_${k}`);
+  }
+});
+
+/* ===================== MIDI ===================== */
+if(navigator.requestMIDIAccess){
+  navigator.requestMIDIAccess().then(onMIDISuccess, ()=>console.warn("No se pudo acceder al dispositivo MIDI."));
+}else{
+  console.warn("Tu navegador no soporta Web MIDI API. Usá Chrome o Edge.");
+}
+
+function onMIDISuccess(midiAccess){
+  for(let input of midiAccess.inputs.values()){
+    input.onmidimessage = getMIDIMessage;
+  }
+}
+function getMIDIMessage(message){
+  const [status, note, velocity] = message.data;
+  const cmd = status & 0xf0;
+  if(cmd===0x90 && velocity>0){
+    // mapear a semitonos relativos a C4 (60)
+    const semitone = note - 60; // permite notas fuera de 12 semitonos
+    startNote(semitone, `m_${note}`);
+  }else if(cmd===0x80 || (cmd===0x90 && velocity===0)){
+    stopNote(`m_${note}`);
+  }
+}
+
+/* ===================== Inicial ===================== */
+SeleccionTeclado(1); // precarga lista de presets del teclado 1
+</script>
+</body>
+</html>
